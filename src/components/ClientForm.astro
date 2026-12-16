@@ -1,0 +1,64 @@
+<section class="corp-card">
+    <div class="corp-card-header">
+        <div class="flex items-center gap-2.5">
+            <span class="corp-step-badge">01</span>
+            <h2 class="text-base font-bold text-[#111827]">
+                Datos del Cliente
+            </h2>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+            <label for="clientName" class="corp-label">
+                Nombre / Empresa *
+            </label>
+            <input
+                type="text"
+                id="clientName"
+                placeholder="Ej. Juan Pérez / Estudio Arquitectos"
+                autocomplete="off"
+                class="corp-input"
+            />
+        </div>
+
+        <div>
+            <label for="clientPhone" class="corp-label">
+                Teléfono / WhatsApp
+            </label>
+            <input
+                type="tel"
+                id="clientPhone"
+                placeholder="Ej. 291 412-3456"
+                autocomplete="off"
+                class="corp-input"
+            />
+        </div>
+
+        <div>
+            <label for="clientAddress" class="corp-label">
+                Dirección / Localidad
+            </label>
+            <input
+                type="text"
+                id="clientAddress"
+                placeholder="Ej. Bahía Blanca / Obra en barrio..."
+                autocomplete="off"
+                class="corp-input"
+            />
+        </div>
+
+        <div>
+            <label for="clientNotes" class="corp-label">
+                Observaciones del cliente
+            </label>
+            <input
+                type="text"
+                id="clientNotes"
+                placeholder="Ej. Retira en taller / Requiere factura / Contacto por la tarde"
+                autocomplete="off"
+                class="corp-input"
+            />
+        </div>
+    </div>
+</section>

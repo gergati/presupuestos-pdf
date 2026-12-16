@@ -1,0 +1,94 @@
+<section class="corp-card">
+    <div class="corp-card-header">
+        <div class="flex items-center gap-2.5">
+            <span class="corp-step-badge">02</span>
+            <h2 class="text-base font-bold text-[#111827]">
+                Datos del Trabajo
+            </h2>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+            <label for="jobType" class="corp-label">
+                Tipo de trabajo
+            </label>
+            <input
+                type="text"
+                id="jobType"
+                list="jobTypesList"
+                placeholder="Seleccioná o escribí el tipo de estructura"
+                class="corp-input"
+            />
+            <datalist id="jobTypesList">
+                <option value="Escritorio / Mesa industrial" />
+                <option value="Portón corredizo / batiente" />
+                <option value="Reja de seguridad" />
+                <option value="Parrilla / Fogón / Cruz" />
+                <option value="Estantería / Rack metálico" />
+                <option value="Techo / Pérgola / Tinglado" />
+                <option value="Escalera metálica" />
+                <option value="Estructura metálica a medida" />
+            </datalist>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div>
+                <label for="jobWidth" class="corp-label">
+                    Ancho
+                </label>
+                <input
+                    type="text"
+                    id="jobWidth"
+                    placeholder="185"
+                    class="corp-input"
+                />
+            </div>
+            <div>
+                <label for="jobHeight" class="corp-label">
+                    Alto
+                </label>
+                <input
+                    type="text"
+                    id="jobHeight"
+                    placeholder="75"
+                    class="corp-input"
+                />
+            </div>
+            <div>
+                <label for="jobDepth" class="corp-label">
+                    Profundidad
+                </label>
+                <input
+                    type="text"
+                    id="jobDepth"
+                    placeholder="40"
+                    class="corp-input"
+                />
+            </div>
+            <div>
+                <label for="jobUnit" class="corp-label">
+                    Unidad
+                </label>
+                <select id="jobUnit" class="corp-input">
+                    <option value="cm" selected>
+                        cm
+                    </option>
+                    <option value="metros">metros</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="md:col-span-2">
+            <label for="jobDescription" class="corp-label">
+                Descripción técnica general
+            </label>
+            <textarea
+                id="jobDescription"
+                rows="2"
+                placeholder="Ej. Estructura fabricada en caño estructural 20×20 × 1,25 mm, soldada y esmerilada, con regatones de apoyo y terminación en esmalte negro mate."
+                class="corp-input"
+            ></textarea>
+        </div>
+    </div>
+</section>

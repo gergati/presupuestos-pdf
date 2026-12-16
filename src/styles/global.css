@@ -1,0 +1,31 @@
+@import "tailwindcss";
+
+@layer base {
+  html {
+    font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  body {
+    @apply bg-[#f4f5f6] text-[#111111] antialiased selection:bg-[#18181b] selection:text-white;
+  }
+}
+
+.corp-card {
+  @apply bg-white border border-[#e4e4e7] rounded-xl p-5 shadow-2xs;
+}
+
+.corp-card-header {
+  @apply flex items-center justify-between gap-3 pb-3.5 mb-4 border-b border-[#ececef];
+}
+
+.corp-step-badge {
+  @apply inline-flex items-center justify-center text-xs font-bold tracking-wider uppercase px-2.5 py-1 rounded-md bg-[#f4f4f5] text-[#27272a] border border-[#d4d4d8];
+}
+
+.corp-label {
+  @apply block text-xs font-semibold uppercase tracking-wider text-[#52525b] mb-1.5;
+}
+
+.corp-input {
+  @apply w-full bg-[#fafafa] text-[#111111] placeholder-[#a1a1aa] border border-[#d4d4d8] rounded-lg px-3 py-2 text-sm transition-colors focus:bg-white focus:outline-none focus:border-[#18181b] focus:ring-2 focus:ring-[#18181b]/10;
+}

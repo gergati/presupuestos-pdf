@@ -1,11 +1,645 @@
 ---
-import Welcome from '../components/Welcome.astro';
-import Layout from '../layouts/Layout.astro';
-
-// Welcome to Astro! Wondering what to do next? Check out the Astro documentation at https://docs.astro.build
-// Don't want to use any of this? Delete everything in this file, the `assets`, `components`, and `layouts` directories, and start fresh.
+import "../styles/global.css";
+import Header from "../components/Header.astro";
+import ClientForm from "../components/ClientForm.astro";
+import JobForm from "../components/JobForm.astro";
+import ItemsTable from "../components/ItemsTable.astro";
+import TotalsSection from "../components/TotalsSection.astro";
+import ConditionsForm from "../components/ConditionsForm.astro";
+import ActionBar from "../components/ActionBar.astro";
+import PdfPreviewModal from "../components/PdfPreviewModal.astro";
 ---
 
-<Layout>
-	<Welcome />
-</Layout>
+<!doctype html>
+<html lang="es">
+	<head>
+		<meta charset="UTF-8" />
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+		<link
+			href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap"
+			rel="stylesheet"
+		/>
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>GNG Metal — Generador de Presupuestos</title>
+		<link rel="icon" type="image/svg+xml" href="./logo-gng.svg" />
+	</head>
+	<body>
+		<main class="max-w-6xl mx-auto px-4 py-6 pb-14 flex flex-col gap-5">
+			<Header />
+			<ClientForm />
+			<JobForm />
+			<ItemsTable />
+			<TotalsSection />
+			<ConditionsForm />
+			<ActionBar />
+		</main>
+
+		<PdfPreviewModal />
+
+		<script>
+			import { COMPANY_CONFIG } from "../utils/companyConfig.js";
+			import {
+				getNextQuoteNumber,
+				incrementQuoteNumber,
+				saveDraft,
+				loadDraft,
+				clearDraft,
+			} from "../utils/storage.js";
+			import { buildQuotePdf, formatARS } from "../utils/pdfGenerator.js";
+
+			interface QuoteItem {
+				qty: number | string;
+				description: string;
+				unitPrice: number | string;
+			}
+
+			interface QuoteDraft {
+				company?: {
+					name?: string;
+					tagline?: string;
+					whatsapp?: string;
+					instagram?: string;
+					email?: string;
+					logoUrl?: string;
+				};
+				meta?: {
+					quoteNumber?: string;
+					date?: string;
+				};
+				client?: {
+					name?: string;
+					phone?: string;
+					address?: string;
+					notes?: string;
+				};
+				job?: {
+					type?: string;
+					width?: string;
+					height?: string;
+					depth?: string;
+					unit?: string;
+					description?: string;
+				};
+				items?: QuoteItem[];
+				totals?: {
+					discount?: number;
+				};
+				conditions?: {
+					paymentMethod?: string;
+					deliveryTime?: string;
+					validity?: string;
+					finalNotes?: string;
+				};
+			}
+
+			let currentLogoUrl: string = COMPANY_CONFIG.defaultLogoUrl;
+			let currentPreviewBlobUrl: string | null = null;
+
+			const $ = <T extends HTMLElement = HTMLElement>(
+				id: string,
+			): T | null => document.getElementById(id) as T | null;
+
+			function getTodayISO(): string {
+				const now = new Date();
+				const tzOffset = now.getTimezoneOffset() * 60000;
+				return new Date(now.getTime() - tzOffset)
+					.toISOString()
+					.split("T")[0];
+			}
+
+			function createItemRow(
+				item: QuoteItem = { qty: 1, description: "", unitPrice: "" },
+			): void {
+				const tbody = $<HTMLTableSectionElement>("itemsTableBody");
+				if (!tbody) return;
+
+				const tr = document.createElement("tr");
+				tr.className = "item-row";
+
+				tr.innerHTML = `
+          <td>
+            <input
+              type="number"
+              class="item-qty"
+              min="1"
+              step="1"
+              value="${item.qty ?? 1}"
+            />
+          </td>
+          <td>
+            <input
+              type="text"
+              class="item-desc"
+              placeholder="Ej. Estructura metálica en caño 20x20 mm negro mate"
+              value="${String(item.description ?? "").replace(/"/g, "&quot;")}"
+            />
+          </td>
+          <td>
+            <input
+              type="number"
+              class="item-price"
+              min="0"
+              step="100"
+              placeholder="0"
+              value="${item.unitPrice ?? ""}"
+            />
+          </td>
+          <td>
+            <span class="row-subtotal">$ 0</span>
+          </td>
+          <td style="text-align: center;">
+            <button type="button" class="btn-remove-row" title="Eliminar ítem">Eliminar</button>
+          </td>
+        `;
+
+				const qtyInput = tr.querySelector(
+					".item-qty",
+				) as HTMLInputElement | null;
+				const descInput = tr.querySelector(
+					".item-desc",
+				) as HTMLInputElement | null;
+				const priceInput = tr.querySelector(
+					".item-price",
+				) as HTMLInputElement | null;
+				const removeBtn = tr.querySelector(
+					".btn-remove-row",
+				) as HTMLButtonElement | null;
+
+				qtyInput?.addEventListener("input", handleFormChange);
+				descInput?.addEventListener("input", handleFormChange);
+				priceInput?.addEventListener("input", handleFormChange);
+				removeBtn?.addEventListener("click", () => {
+					const rows = tbody.querySelectorAll(".item-row");
+					if (rows.length > 1) {
+						tr.remove();
+						handleFormChange();
+					} else {
+						if (qtyInput) qtyInput.value = "1";
+						if (descInput) descInput.value = "";
+						if (priceInput) priceInput.value = "";
+						handleFormChange();
+					}
+				});
+
+				tbody.appendChild(tr);
+				recalculateTotals();
+			}
+
+			function recalculateTotals(): {
+				subtotal: number;
+				discount: number;
+				total: number;
+			} {
+				const rows = document.querySelectorAll<HTMLTableRowElement>(
+					"#itemsTableBody .item-row",
+				);
+				let subtotal = 0;
+
+				rows.forEach((row) => {
+					const qtyInput =
+						row.querySelector<HTMLInputElement>(".item-qty");
+					const priceInput =
+						row.querySelector<HTMLInputElement>(".item-price");
+					const subEl =
+						row.querySelector<HTMLElement>(".row-subtotal");
+
+					const qty = parseFloat(qtyInput?.value || "0") || 0;
+					const price = parseFloat(priceInput?.value || "0") || 0;
+					const rowSub = qty * price;
+					subtotal += rowSub;
+
+					if (subEl) subEl.textContent = formatARS(rowSub);
+				});
+
+				const discountInput = $<HTMLInputElement>("discountAmount");
+				const discount = parseFloat(discountInput?.value || "0") || 0;
+				const total = Math.max(0, subtotal - discount);
+
+				const subDisplay = $<HTMLElement>("displaySubtotal");
+				const totalDisplay = $<HTMLElement>("displayTotalFinal");
+				if (subDisplay) subDisplay.textContent = formatARS(subtotal);
+				if (totalDisplay) totalDisplay.textContent = formatARS(total);
+
+				return { subtotal, discount, total };
+			}
+
+			function collectFormData() {
+				const totals = recalculateTotals();
+				const items: {
+					qty: number;
+					description: string;
+					unitPrice: number;
+				}[] = [];
+
+				document
+					.querySelectorAll<HTMLTableRowElement>(
+						"#itemsTableBody .item-row",
+					)
+					.forEach((row) => {
+						const qtyInput =
+							row.querySelector<HTMLInputElement>(".item-qty");
+						const descInput =
+							row.querySelector<HTMLInputElement>(".item-desc");
+						const priceInput =
+							row.querySelector<HTMLInputElement>(".item-price");
+
+						items.push({
+							qty: parseFloat(qtyInput?.value || "0") || 0,
+							description: descInput?.value.trim() || "",
+							unitPrice:
+								parseFloat(priceInput?.value || "0") || 0,
+						});
+					});
+
+				const companyNameEl = $<HTMLInputElement>("companyName");
+				const companyTaglineEl = $<HTMLInputElement>("companyTagline");
+				const companyWhatsappEl =
+					$<HTMLInputElement>("companyWhatsapp");
+				const companyInstagramEl =
+					$<HTMLInputElement>("companyInstagram");
+				const companyEmailEl = $<HTMLInputElement>("companyEmail");
+				const quoteNumberEl = $<HTMLInputElement>("quoteNumber");
+				const quoteDateEl = $<HTMLInputElement>("quoteDate");
+				const clientNameEl = $<HTMLInputElement>("clientName");
+				const clientPhoneEl = $<HTMLInputElement>("clientPhone");
+				const clientAddressEl = $<HTMLInputElement>("clientAddress");
+				const clientNotesEl = $<HTMLInputElement>("clientNotes");
+				const jobTypeEl = $<HTMLInputElement>("jobType");
+				const jobWidthEl = $<HTMLInputElement>("jobWidth");
+				const jobHeightEl = $<HTMLInputElement>("jobHeight");
+				const jobDepthEl = $<HTMLInputElement>("jobDepth");
+				const jobUnitEl = $<HTMLSelectElement>("jobUnit");
+				const jobDescriptionEl =
+					$<HTMLTextAreaElement>("jobDescription");
+				const condPaymentEl = $<HTMLInputElement>("condPayment");
+				const condDeliveryEl = $<HTMLInputElement>("condDelivery");
+				const condValidityEl = $<HTMLInputElement>("condValidity");
+				const condNotesEl = $<HTMLTextAreaElement>("condNotes");
+
+				return {
+					company: {
+						name:
+							companyNameEl?.value.trim() || COMPANY_CONFIG.name,
+						tagline:
+							companyTaglineEl?.value.trim() ||
+							COMPANY_CONFIG.tagline,
+						whatsapp: companyWhatsappEl?.value.trim() || "",
+						instagram: companyInstagramEl?.value.trim() || "",
+						email: companyEmailEl?.value.trim() || "",
+						logoUrl: currentLogoUrl,
+						footerTitle: COMPANY_CONFIG.footerTitle,
+						footerThanks: COMPANY_CONFIG.footerThanks,
+					},
+					meta: {
+						quoteNumber: quoteNumberEl?.value.trim() || "0001",
+						date: quoteDateEl?.value || getTodayISO(),
+					},
+					client: {
+						name: clientNameEl?.value.trim() || "",
+						phone: clientPhoneEl?.value.trim() || "",
+						address: clientAddressEl?.value.trim() || "",
+						notes: clientNotesEl?.value.trim() || "",
+					},
+					job: {
+						type: jobTypeEl?.value.trim() || "",
+						width: jobWidthEl?.value.trim() || "",
+						height: jobHeightEl?.value.trim() || "",
+						depth: jobDepthEl?.value.trim() || "",
+						unit: jobUnitEl?.value || "cm",
+						description: jobDescriptionEl?.value.trim() || "",
+					},
+					items,
+					totals,
+					conditions: {
+						paymentMethod: condPaymentEl?.value.trim() || "",
+						deliveryTime: condDeliveryEl?.value.trim() || "",
+						validity: condValidityEl?.value.trim() || "",
+						finalNotes: condNotesEl?.value.trim() || "",
+					},
+				};
+			}
+
+			function updateAutosaveLabel(text: string): void {
+				const el = $<HTMLElement>("autosaveStatus");
+				if (el) el.textContent = text;
+			}
+
+			function handleFormChange(): void {
+				const data = collectFormData();
+				const ok = saveDraft(data);
+				if (ok) {
+					const now = new Date();
+					const hh = String(now.getHours()).padStart(2, "0");
+					const mm = String(now.getMinutes()).padStart(2, "0");
+					updateAutosaveLabel(`Guardado automático ${hh}:${mm}`);
+				}
+			}
+
+			function restoreFromDraft(draft: QuoteDraft): void {
+				const companyNameEl = $<HTMLInputElement>("companyName");
+				const companyTaglineEl = $<HTMLInputElement>("companyTagline");
+				const companyWhatsappEl =
+					$<HTMLInputElement>("companyWhatsapp");
+				const companyInstagramEl =
+					$<HTMLInputElement>("companyInstagram");
+				const companyEmailEl = $<HTMLInputElement>("companyEmail");
+				const logoPreviewEl = $<HTMLImageElement>("companyLogoPreview");
+
+				if (draft.company) {
+					if (companyNameEl)
+						companyNameEl.value =
+							draft.company.name || COMPANY_CONFIG.name;
+					if (companyTaglineEl)
+						companyTaglineEl.value =
+							draft.company.tagline || COMPANY_CONFIG.tagline;
+					if (companyWhatsappEl)
+						companyWhatsappEl.value =
+							draft.company.whatsapp || COMPANY_CONFIG.whatsapp;
+					if (companyInstagramEl)
+						companyInstagramEl.value =
+							draft.company.instagram || COMPANY_CONFIG.instagram;
+					if (companyEmailEl)
+						companyEmailEl.value =
+							draft.company.email || COMPANY_CONFIG.email;
+					if (draft.company.logoUrl) {
+						currentLogoUrl = draft.company.logoUrl;
+						if (logoPreviewEl) logoPreviewEl.src = currentLogoUrl;
+					}
+				}
+
+				const quoteNumberEl = $<HTMLInputElement>("quoteNumber");
+				const quoteDateEl = $<HTMLInputElement>("quoteDate");
+				if (draft.meta) {
+					if (quoteNumberEl)
+						quoteNumberEl.value =
+							draft.meta.quoteNumber || getNextQuoteNumber();
+					if (quoteDateEl)
+						quoteDateEl.value = draft.meta.date || getTodayISO();
+				}
+
+				const clientNameEl = $<HTMLInputElement>("clientName");
+				const clientPhoneEl = $<HTMLInputElement>("clientPhone");
+				const clientAddressEl = $<HTMLInputElement>("clientAddress");
+				const clientNotesEl = $<HTMLInputElement>("clientNotes");
+				if (draft.client) {
+					if (clientNameEl)
+						clientNameEl.value = draft.client.name || "";
+					if (clientPhoneEl)
+						clientPhoneEl.value = draft.client.phone || "";
+					if (clientAddressEl)
+						clientAddressEl.value = draft.client.address || "";
+					if (clientNotesEl)
+						clientNotesEl.value = draft.client.notes || "";
+				}
+
+				const jobTypeEl = $<HTMLInputElement>("jobType");
+				const jobWidthEl = $<HTMLInputElement>("jobWidth");
+				const jobHeightEl = $<HTMLInputElement>("jobHeight");
+				const jobDepthEl = $<HTMLInputElement>("jobDepth");
+				const jobUnitEl = $<HTMLSelectElement>("jobUnit");
+				const jobDescriptionEl =
+					$<HTMLTextAreaElement>("jobDescription");
+				if (draft.job) {
+					if (jobTypeEl) jobTypeEl.value = draft.job.type || "";
+					if (jobWidthEl) jobWidthEl.value = draft.job.width || "";
+					if (jobHeightEl) jobHeightEl.value = draft.job.height || "";
+					if (jobDepthEl) jobDepthEl.value = draft.job.depth || "";
+					if (jobUnitEl) jobUnitEl.value = draft.job.unit || "cm";
+					if (jobDescriptionEl)
+						jobDescriptionEl.value = draft.job.description || "";
+				}
+
+				const tbody = $<HTMLTableSectionElement>("itemsTableBody");
+				if (tbody) {
+					tbody.innerHTML = "";
+					if (Array.isArray(draft.items) && draft.items.length > 0) {
+						draft.items.forEach((item) => createItemRow(item));
+					} else {
+						createItemRow();
+					}
+				}
+
+				const discountEl = $<HTMLInputElement>("discountAmount");
+				if (draft.totals && discountEl) {
+					discountEl.value = draft.totals.discount
+						? String(draft.totals.discount)
+						: "";
+				}
+
+				const condPaymentEl = $<HTMLInputElement>("condPayment");
+				const condDeliveryEl = $<HTMLInputElement>("condDelivery");
+				const condValidityEl = $<HTMLInputElement>("condValidity");
+				const condNotesEl = $<HTMLTextAreaElement>("condNotes");
+				if (draft.conditions) {
+					if (condPaymentEl) {
+						condPaymentEl.value =
+							draft.conditions.paymentMethod ||
+							"Seña del 50% para congelar precio. Saldo contra entrega/retiro.";
+					}
+					if (condDeliveryEl) {
+						condDeliveryEl.value =
+							draft.conditions.deliveryTime ||
+							"7 a 10 días hábiles desde la seña.";
+					}
+					if (condValidityEl) {
+						condValidityEl.value =
+							draft.conditions.validity || "7 días corridos.";
+					}
+					if (condNotesEl) {
+						condNotesEl.value = draft.conditions.finalNotes || "";
+					}
+				}
+
+				recalculateTotals();
+			}
+
+			function buildSafeFilename(
+				data: ReturnType<typeof collectFormData>,
+			): string {
+				const num = (data.meta.quoteNumber || "0001").replace(
+					/[^a-zA-Z0-9_-]/g,
+					"",
+				);
+				const client = (data.client.name || "Cliente")
+					.trim()
+					.replace(/\s+/g, "_")
+					.replace(/[^a-zA-Z0-9_-]/g, "");
+				return `Presupuesto_GMG_Metal_${num}_${client || "Cliente"}.pdf`;
+			}
+
+			async function downloadPdf(): Promise<void> {
+				const data = collectFormData();
+				const doc = await buildQuotePdf(data);
+				doc.save(buildSafeFilename(data));
+				incrementQuoteNumber(data.meta.quoteNumber);
+			}
+
+			async function printPdfDirect(): Promise<void> {
+				const data = collectFormData();
+				const doc = await buildQuotePdf(data);
+				doc.autoPrint();
+				const blobUrl = doc.output("bloburl");
+				window.open(String(blobUrl), "_blank");
+				incrementQuoteNumber(data.meta.quoteNumber);
+			}
+
+			async function openPreviewModal(): Promise<void> {
+				const data = collectFormData();
+				const doc = await buildQuotePdf(data);
+				if (currentPreviewBlobUrl) {
+					URL.revokeObjectURL(currentPreviewBlobUrl);
+				}
+				const blob = doc.output("blob");
+				currentPreviewBlobUrl = URL.createObjectURL(blob);
+				const frame = $<HTMLIFrameElement>("pdfPreviewFrame");
+				const modal = $<HTMLElement>("previewModal");
+				if (frame) frame.src = currentPreviewBlobUrl;
+				if (modal) {
+					modal.classList.add("open");
+					modal.setAttribute("aria-hidden", "false");
+				}
+			}
+
+			function closePreviewModal(): void {
+				const modal = $<HTMLElement>("previewModal");
+				if (modal) {
+					modal.classList.remove("open");
+					modal.setAttribute("aria-hidden", "true");
+				}
+			}
+
+			function resetForm(): void {
+				clearDraft();
+				const quoteNumberEl = $<HTMLInputElement>("quoteNumber");
+				const quoteDateEl = $<HTMLInputElement>("quoteDate");
+				if (quoteNumberEl) quoteNumberEl.value = getNextQuoteNumber();
+				if (quoteDateEl) quoteDateEl.value = getTodayISO();
+
+				const fieldsToClear = [
+					"clientName",
+					"clientPhone",
+					"clientAddress",
+					"clientNotes",
+					"jobType",
+					"jobWidth",
+					"jobHeight",
+					"jobDepth",
+					"jobDescription",
+					"discountAmount",
+					"condNotes",
+				];
+				fieldsToClear.forEach((id) => {
+					const el = $<HTMLInputElement | HTMLTextAreaElement>(id);
+					if (el) el.value = "";
+				});
+
+				const jobUnitEl = $<HTMLSelectElement>("jobUnit");
+				if (jobUnitEl) jobUnitEl.value = "cm";
+
+				const tbody = $<HTMLTableSectionElement>("itemsTableBody");
+				if (tbody) {
+					tbody.innerHTML = "";
+					createItemRow();
+				}
+
+				const condPaymentEl = $<HTMLInputElement>("condPayment");
+				const condDeliveryEl = $<HTMLInputElement>("condDelivery");
+				const condValidityEl = $<HTMLInputElement>("condValidity");
+				if (condPaymentEl) {
+					condPaymentEl.value =
+						"Seña del 50% para congelar precio. Saldo contra entrega/retiro.";
+				}
+				if (condDeliveryEl) {
+					condDeliveryEl.value = "7 a 10 días hábiles desde la seña.";
+				}
+				if (condValidityEl) {
+					condValidityEl.value = "7 días corridos.";
+				}
+
+				recalculateTotals();
+				updateAutosaveLabel("Formulario limpio");
+			}
+
+			document.addEventListener("DOMContentLoaded", () => {
+				const saved = loadDraft() as QuoteDraft | null;
+				if (saved) {
+					restoreFromDraft(saved);
+					updateAutosaveLabel("Borrador recuperado");
+				} else {
+					const quoteNumberEl = $<HTMLInputElement>("quoteNumber");
+					const quoteDateEl = $<HTMLInputElement>("quoteDate");
+					if (quoteNumberEl)
+						quoteNumberEl.value = getNextQuoteNumber();
+					if (quoteDateEl) quoteDateEl.value = getTodayISO();
+					createItemRow();
+				}
+
+				document
+					.querySelectorAll<HTMLElement>(
+						"input:not(#logoFileInput), select, textarea",
+					)
+					.forEach((el) => {
+						el.addEventListener("input", handleFormChange);
+						el.addEventListener("change", handleFormChange);
+					});
+
+				const logoInput = $<HTMLInputElement>("logoFileInput");
+				logoInput?.addEventListener("change", (e: Event) => {
+					const target = e.target as HTMLInputElement | null;
+					const file = target?.files?.[0];
+					if (!file) return;
+					const reader = new FileReader();
+					reader.onload = () => {
+						if (typeof reader.result === "string") {
+							currentLogoUrl = reader.result;
+							const previewImg =
+								$<HTMLImageElement>("companyLogoPreview");
+							if (previewImg) previewImg.src = currentLogoUrl;
+							handleFormChange();
+						}
+					};
+					reader.readAsDataURL(file);
+				});
+
+				$("btnAddItem")?.addEventListener("click", () => {
+					createItemRow();
+					handleFormChange();
+				});
+
+				$("btnSaveDraft")?.addEventListener("click", () => {
+					handleFormChange();
+					updateAutosaveLabel("Borrador guardado manualmente");
+				});
+
+				$("btnClearForm")?.addEventListener("click", () => {
+					if (
+						confirm(
+							"¿Querés limpiar todos los campos para empezar un presupuesto nuevo?",
+						)
+					) {
+						resetForm();
+					}
+				});
+
+				$("btnPreviewPdf")?.addEventListener("click", openPreviewModal);
+				$("btnGeneratePdf")?.addEventListener("click", downloadPdf);
+				$("btnPrintPdf")?.addEventListener("click", printPdfDirect);
+
+				$("modalCloseBtn")?.addEventListener(
+					"click",
+					closePreviewModal,
+				);
+				$("modalDownloadBtn")?.addEventListener("click", downloadPdf);
+				$("modalPrintBtn")?.addEventListener("click", printPdfDirect);
+
+				$("previewModal")?.addEventListener(
+					"click",
+					(e: MouseEvent) => {
+						if (e.target === $("previewModal")) closePreviewModal();
+					},
+				);
+			});
+		</script>
+	</body>
+</html>

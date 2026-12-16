@@ -1,0 +1,60 @@
+<section class="corp-card">
+    <div class="corp-card-header">
+        <div class="flex items-center gap-2.5">
+            <span class="corp-step-badge">05</span>
+            <h2 class="text-base font-bold text-[#111827]">
+                Condiciones del Presupuesto
+            </h2>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div>
+            <label for="condPayment" class="corp-label">
+                Forma de pago
+            </label>
+            <input
+                type="text"
+                id="condPayment"
+                value="Seña del 50% para congelar precio. Saldo contra entrega/retiro."
+                class="corp-input"
+            />
+        </div>
+
+        <div>
+            <label for="condDelivery" class="corp-label">
+                Tiempo de entrega
+            </label>
+            <input
+                type="text"
+                id="condDelivery"
+                value="7 a 10 días hábiles desde la seña."
+                class="corp-input"
+            />
+        </div>
+
+        <div>
+            <label for="condValidity" class="corp-label">
+                Validez del presupuesto
+            </label>
+            <input
+                type="text"
+                id="condValidity"
+                value="7 días corridos."
+                class="corp-input"
+            />
+        </div>
+
+        <div class="md:col-span-3">
+            <label for="condNotes" class="corp-label">
+                Observaciones finales
+            </label>
+            <textarea
+                id="condNotes"
+                rows="2"
+                placeholder="Ej. Incluye flete de materiales al taller. No incluye tablero de madera ni colocación de tapa."
+                class="corp-input"
+            ></textarea>
+        </div>
+    </div>
+</section>

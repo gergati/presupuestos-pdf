@@ -1,0 +1,50 @@
+<div
+    id="previewModal"
+    aria-hidden="true"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/65 backdrop-blur-xs p-4 [&.open]:flex"
+>
+    <div class="bg-white border border-[#e4e4e7] rounded-xl w-full max-w-5xl h-[92vh] flex flex-col overflow-hidden shadow-2xl">
+        <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 bg-[#fafafa] border-b border-[#e4e4e7]">
+            <div>
+                <h3 class="text-sm font-extrabold text-[#111827]">
+                    Vista Previa — Hoja A4 (GMG Metal)
+                </h3>
+                <p class="text-xs text-[#71717a]">
+                    Verificá márgenes, alineación y totales antes de descargar o
+                    imprimir.
+                </p>
+            </div>
+            <div class="flex items-center gap-2">
+                <button
+                    type="button"
+                    id="modalDownloadBtn"
+                    class="px-3.5 py-1.5 rounded-lg text-xs font-bold text-white bg-[#ff6b00] hover:bg-[#e55f00] transition-colors cursor-pointer"
+                >
+                    Descargar PDF
+                </button>
+                <button
+                    type="button"
+                    id="modalPrintBtn"
+                    class="px-3.5 py-1.5 rounded-lg text-xs font-bold text-white bg-[#18181b] hover:bg-[#27272a] transition-colors cursor-pointer"
+                >
+                    Imprimir
+                </button>
+                <button
+                    type="button"
+                    id="modalCloseBtn"
+                    class="px-3.5 py-1.5 rounded-lg text-xs font-bold text-[#3f3f46] bg-white hover:bg-[#f4f4f5] border border-[#d4d4d8] transition-colors cursor-pointer"
+                >
+                    Cerrar
+                </button>
+            </div>
+        </div>
+
+        <div class="flex-1 bg-[#e5e7eb]">
+            <iframe
+                id="pdfPreviewFrame"
+                title="Vista previa del presupuesto en PDF"
+                class="w-full h-full border-0"
+            ></iframe>
+        </div>
+    </div>
+</div>
